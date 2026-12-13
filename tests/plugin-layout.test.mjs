@@ -25,8 +25,8 @@ test('both marketplaces install the same self-contained plugin root', () => {
   assert.equal(codexMarket.plugins[0].policy.installation, 'AVAILABLE');
   assert.ok(codexMarket.plugins[0].policy.authentication);
   assert.ok(codexMarket.plugins[0].category);
-  assert.deepEqual(claude.agents, ['./harnesses/claude/agents/kimi-rescue.md']);
-  assert.ok(fs.existsSync(path.join(root, claude.agents[0])));
+  assert.equal(claude.agents, undefined);
+  assert.equal(fs.existsSync(path.join(root, 'harnesses/claude/agents/kimi-rescue.md')), false);
 });
 
 test('the seven shared skills preserve explicit-only invocation on both hosts', () => {
@@ -40,6 +40,7 @@ test('the seven shared skills preserve explicit-only invocation on both hosts', 
     assert.match(header[1], new RegExp(`^name: ${name}$`, 'm'));
     assert.match(header[1], /^description: .+/m);
     assert.equal(/^disable-model-invocation: true$/m.test(header[1]), explicit.has(name), name);
+    if (name === 'rescue') assert.doesNotMatch(header[1], /^context: fork$/m);
     const policy = fs.readFileSync(path.join(dir, 'agents/openai.yaml'), 'utf8');
     assert.match(policy, new RegExp(`allow_implicit_invocation: ${!explicit.has(name)}`), name);
   }

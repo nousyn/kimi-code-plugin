@@ -26,9 +26,9 @@
 claude --plugin-dir /absolute/path/to/kimi-code-plugin
 ```
 
-`.claude-plugin/plugin.json` 登记插件，`skills/` 提供七个原名称的入口，`harnesses/claude/agents/kimi-rescue.md` 在清单中显式登记。不要再把 `plugins/kimi/` 作为插件目录。
+`.claude-plugin/plugin.json` 登记插件，`skills/` 提供七个原名称的入口，主会话直接使用共享 rescue skill，无需子代理。不要再把 `plugins/kimi/` 作为插件目录。
 
-从旧版升级时更新 marketplace 和插件，然后重新加载插件或开始新会话，避免继续使用旧缓存中的 commands。插件名和命令名保持不变；目标项目的 `.kimi-plugin/` 不需要迁移。
+从旧版升级时更新 marketplace 和插件，然后重新加载插件或开始新会话，避免继续使用旧缓存中的 commands。插件名和七个 Skill 命令名保持不变；旧 `kimi-code:kimi-rescue` 子代理已移除，按名称指定它的调用方改用 `/kimi-code:rescue`。目标项目的 `.kimi-plugin/` 不需要迁移。
 
 ## Codex
 
@@ -67,4 +67,6 @@ node "/absolute/path/to/installed-plugin/runtime/kimi-companion.mjs" status
 - 权限被拒绝：按宿主的权限流程处理。不得通过重新启动另一个任务绕过限制。
 - 已有 Kimi job：用同一目标工作区的 status/result 查询，避免重复启动。
 
-本次迁移没有改变状态、取消或错误处理逻辑。自动化覆盖与双端实跑范围见 [验证说明](verification.md)。
+直接 rescue 默认前台、新会话；显式后台默认返回 job ID 和查询方式后停止。若同时要求最终结果，主会话在当前交互中按原 ID 等待并取回结果。主动代办由共享 skill 决定模式并负责结果交付。rescue 可写，不能用于保证只读的任务；只读限制冲突时停止，不会启动 Kimi。
+
+本次变更没有改变状态、取消或错误处理运行时逻辑。自动化覆盖与双端实跑范围见 [验证说明](verification.md)。

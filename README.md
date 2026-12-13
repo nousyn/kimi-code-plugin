@@ -95,7 +95,11 @@ Codex 使用同名的 `setup`、`review`、`adversarial-review`、`rescue`、`st
 /kimi-code:rescue --resume 应用你上次建议的第一个修复
 ```
 
-（如果不存在历史会话，会自动转为全新任务并告知你。）
+（如果不存在历史会话，会自动转为全新任务并告知你。直接调用默认新会话；`--fresh` 优先于续接。）
+
+直接调用默认前台等待并原样返回输出。只要求启动，或显式 `--background` 且未要求结果时，返回 job ID 和带该 ID 的 status/result 查询方式后停止。若同时要求“完成后把结果给我”，主会话在当前交互中等待并收取同一个 job 的结果，不重新启动，也不承诺结束回合后另行通知。
+
+主会话遇到受阻修复、需要独立诊断或实质性实现协助时，也可以直接选用 rescue：短而明确的任务前台等待，复杂或长时任务后台执行并收取结果。简单查询和只读分析不主动委派。若明确要求“用 rescue 只读分析，不要修改文件”，主会话说明它无法保证只读后停止；用户明确解除限制并授权写入后才可启动。
 
 ### 指定模型
 
@@ -117,7 +121,7 @@ Codex 使用同名的 `setup`、`review`、`adversarial-review`、`rescue`、`st
 - 审查目标由 kimi 自己在仓库里收集：它运行 `git status`（因此未跟踪的新文件也在审查范围内）和 `git diff`，并可继续阅读周边代码获取上下文。脚本只在完全无改动时提前退出，避免空审查白白消耗额度。
 - 由于 `kimi -p` 会自动批准普通工具调用，审查的只读约束是在 **prompt 层面**强制的——审查 prompt 明确禁止修改任何文件。
 
-Claude 还保留 `kimi-rescue` 子代理，由清单显式加载 `harnesses/claude/agents/kimi-rescue.md`。Codex 通过共享 rescue skill 和 `harnesses/codex/runtime.md` 执行等价的委派流程，不额外创建只负责转发命令的子代理。
+两端主会话直接调用共享 rescue skill，由当前宿主的 harness 适配执行与等待。旧的 `kimi-code:kimi-rescue` 子代理已移除；按名称指定它的调用方请改用 `/kimi-code:rescue`（Codex 选择同名 skill），七个 Skill 名称保持不变。
 
 同一目标工作区中的两个宿主共用 `.kimi-plugin/`；不同 worktree 的任务记录各自独立。调用脚本时保持目标项目为工作目录，不要切换到插件安装目录。
 

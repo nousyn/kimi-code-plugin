@@ -2,9 +2,9 @@
 
 ## 设计范围
 
-本次迁移按已确认的设计执行：仓库根目录直接作为插件根目录；Claude Code 和 Codex 共用 skills、Kimi 运行时、prompt 和 schema。没有构建步骤、`dist/`、MCP 服务或跨插件依赖。
+仓库根目录直接作为插件根目录；Claude Code 和 Codex 共用 skills、Kimi 运行时、prompt 和 schema。没有构建步骤、`dist/`、MCP 服务或跨插件依赖。
 
-七个命令的参数、默认值、审查范围、前后台执行、job 数据格式、会话续接、结果提取和取消逻辑保持不变。已有运行时问题不在本次迁移中修复。
+七个命令及 companion 的 CLI 参数、job 数据格式、会话存储、结果提取和取消机制保持不变。rescue 的委派判断和交付约定统一放在共享 skill；已有运行时问题不在本次变更中修复。
 
 ## 加载关系
 
@@ -12,13 +12,12 @@
 | --- | --- |
 | `plugin.json` | 通用 Agent Plugins 清单，Codex 使用；身份与版本基准 |
 | `.agents/plugins/marketplace.json` | Codex 安装索引，`source.path` 指向仓库根目录 |
-| `.claude-plugin/plugin.json` | Claude 清单，显式登记 Claude rescue agent |
+| `.claude-plugin/plugin.json` | Claude 插件清单，不登记 rescue 子代理 |
 | `.claude-plugin/marketplace.json` | Claude 安装索引，`source` 指向仓库根目录 |
 | `skills/*/SKILL.md` | 双端共用的七个功能入口 |
 | `skills/*/agents/openai.yaml` | Codex 的 skill 调用策略；不是子代理定义 |
 | `harnesses/claude/runtime.md` | Claude 的工具、参数、路径、询问与等待方式 |
-| `harnesses/claude/agents/kimi-rescue.md` | 保留原有 Claude 原生委派入口 |
-| `harnesses/codex/runtime.md` | Codex 的执行映射及主动 rescue 委派规则 |
+| `harnesses/codex/runtime.md` | Codex 的路径、参数、执行与等待映射 |
 | `runtime/` | 唯一一份 Kimi 可执行代码、prompt、schema 和运行时参考 |
 | `scripts/bump-version.mjs` | 同步和检查版本，不生成插件 |
 
@@ -43,18 +42,19 @@ skills 负责流程和用户意图，harness 负责将流程映射为当前平�
 ## 交互兼容
 
 - review、adversarial-review、status、result、cancel 均保留显式调用策略。
-- setup、rescue 保留自动发现。Claude 子代理的主动委派策略保留；Codex 由 rescue skill 加载等价策略。
+- setup、rescue 保留自动发现。两端主会话直接读取共享 rescue skill，不经转发子代理；旧 `kimi-code:kimi-rescue` 调用方迁移到 rescue skill。
 - 显式 `--wait` / `--background` 优先，两个标志同时出现时仍由 background 优先。
 - review 未给模式时，仍按改动规模询问一次；估算失败或无法询问时用 background。
-- 直接调用 rescue 默认前台。主动委派才按任务规模选择模式，并在需要时续接会话。
-- 明确要求后台启动并返回时不轮询。要求委派后收集结果时等待同一个 job，不重复启动。
+- 直接调用 rescue 默认前台、新会话。主动委派按任务规模选择模式，只有明确延续 Kimi 工作才补 `--resume`；`--fresh` 优先。模型只在用户提供时透传，控制参数放在任务正文前。
+- 显式后台默认仅返回 ID 及查询方式；用户明确要求最终结果时交付要求优先。主动后台代办默认收取结果，始终用原 job ID 调用 companion status/result，不隐式调用手动 Skill、不重复启动。宿主执行句柄继续等待同一次命令；启动命令退出或进程消失不表示成功。
+- 简单请求和只读分析不主动委派。显式 rescue 与只读限制冲突时说明可写风险后停止，直到用户解除限制并授权写入。
 - 平台权限仍由宿主控制，skill 的工具声明不绕过权限。
 
 ## 维护与验证
 
 仅修改平台工具方式时改对应 harness；修改共同流程时改共享 skill；修改 Kimi 执行逻辑时改运行时，并单独验证两个入口。无需维护一套模板生成系统。
 
-本次执行顺序：先跑原有测试基线；补布局与迁移测试并确认旧目录无法满足；移动运行时和入口；调整两端清单及版本同步；运行测试、资源比对与宿主加载检查。具体证据和未验证项目见 [验证说明](verification.md)。
+rescue 入口迁移先记录测试基线，再用布局断言确认旧代理仍在时失败；统一共享规则、移除代理与重复规则后复跑测试。用独立临时项目和模拟 Kimi 验证 companion，再检查 Claude 的免登录加载及 Codex 的发现与交付行为。具体场景及验证边界见 [验证说明](verification.md)。
 
 规范依据：
 
