@@ -1,7 +1,7 @@
 ---
 name: rescue
 description: Delegate the entire authorized task and its required verification to Kimi for blocked repairs, independent diagnosis especially after failed investigation, or substantial implementation; may modify files; main session only delivers the agreed job ID or verbatim output
-argument-hint: "[--background|--wait] [--model <alias>] [--fresh|--resume] <what kimi should do>"
+argument-hint: "[--background|--wait] [--model <alias>] [--fresh|--resume] [--] <task text>"
 allowed-tools: Read, Bash(node:*)
 ---
 
@@ -17,11 +17,11 @@ Hand the whole authorized task, including its required verification, directly to
 
 `rescue` is write-capable: Kimi runs in `-p` mode with auto-approved ordinary tool calls and may modify files. Stay within the user's authorized scope and the host's permissions. Do not proactively delegate read-only analysis. If the user explicitly asks for rescue while forbidding changes, explain that rescue cannot guarantee read-only execution and stop without calling the companion. Proceed only after the user explicitly lifts that restriction and authorizes the relevant writes. An already authorized repair needs no repeated confirmation.
 
-If no task text was supplied, ask what Kimi should do and do not start it.
+Use the argument boundary below to identify the task. If the task is missing, empty, or whitespace-only, ask what Kimi should do and do not start it.
 
 ## Choose execution and delivery
 
-Honor explicit `--wait` or `--background`; if both are supplied, the companion gives background precedence. Without an explicit mode, use this table:
+Honor `--wait` and `--background` in the control arguments. If both are supplied, the companion gives background precedence. Without an explicit mode, use this table:
 
 | Request | Mode | Delivery |
 | --- | --- | --- |
@@ -34,10 +34,11 @@ Delivery follows the user's explicit request first. Direct `--background` withou
 
 ## Arguments and sessions
 
-- Put control flags before the task text, preserving their token boundaries. After the first task word, everything is task text, including option-like text such as `--model`. Preserve the user's task text and intent exactly, without appending verification steps; do not turn options mentioned in the task into control flags. For proactive delegation, keep the task within the authorized repair scope.
+- Scan control arguments from the start. `--model` consumes the following value, which cannot start with `--`. A standalone `--` or the first positional argument that is not a flag value ends the control arguments. Only a standalone `--` at that boundary is a separator. Later `--` and flag-like words belong to the task.
+- Keep supplied control flags and their values separate. Prepend any mode or session flag you add. Keep an existing separator once, and when you have the complete task as a string, pass it as one argument after that separator or add a separator before it. With separately supplied task arguments, preserve their order and boundaries. Keep the user's text as supplied and within the authorized repair scope.
 - Leave `--model` unset unless the user explicitly supplies a model alias; then pass only that alias as the model selection.
 - Direct invocation defaults to a new session, even when this workspace has history. Explicit `--resume` uses the most recent available rescue session in the target workspace. If none exists, the companion starts fresh; report its routing notice as described below.
-- For proactive delegation, prepend `--resume` only when clearly continuing earlier Kimi work. Honor explicit `--fresh`: it takes precedence over both `--resume` and continuation language.
+- For proactive delegation that clearly continues earlier Kimi work, prepend `--resume` when the control arguments contain neither `--resume` nor `--fresh`. An explicit control `--fresh` takes precedence over both `--resume` and continuation language. For example, `rescue --wait 修复 --resume` starts a new session with task `修复 --resume`.
 
 ## Capturing companion output
 
@@ -65,8 +66,12 @@ When effective `--resume` (explicit or automatically added, without `--fresh`) p
 
 ## Start once, wait, and report
 
+Examples with the full task already in `task`. Keep any supplied model or session controls before the separator. For a proactive continuation, prepend `--resume` in the control arguments even when the task string starts with a literal `--fresh`.
+
 ```bash
-node "<plugin-root>/runtime/kimi-companion.mjs" rescue <arguments>
+node "<plugin-root>/runtime/kimi-companion.mjs" rescue --wait -- "$task"
+node "<plugin-root>/runtime/kimi-companion.mjs" rescue --background -- "$task"
+node "<plugin-root>/runtime/kimi-companion.mjs" rescue --wait --resume -- '--fresh 参数仍解析失败，请继续修复并验证'
 ```
 
 Start rescue exactly once per task. A host execution handle means that command is still running: wait on the same handle until it exits, without starting another rescue. Use the host's existing execution and waiting tools; the plugin already detaches background jobs, so no extra host background layer is needed.

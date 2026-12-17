@@ -1,7 +1,7 @@
 ---
 name: adversarial-review
 description: Run a read-only adversarial Kimi review that challenges the design of local git changes
-argument-hint: "[--base <ref>] [--background|--wait] [--model <alias>] [what to focus the attack on]"
+argument-hint: "[--base <ref>] [--background|--wait] [--model <alias>] [--] [focus text]"
 disable-model-invocation: true
 allowed-tools: Read, Bash(node:*), Bash(git:*), Bash(wc:*), AskUserQuestion
 ---
@@ -18,12 +18,14 @@ Core constraint:
 - This command is review-only. The review runs against the Kimi Code CLI in `-p` mode, which auto-approves ordinary tool calls, so the read-only constraint is enforced at the prompt level.
 - Do not fix issues or apply patches. Your only job is to run the review and return Kimi's output verbatim.
 
-Behavior:
-- Any free text after the flags is passed to Kimi as the focus of the adversarial pass. Preserve it exactly.
-- Diff scoping (`--base`) and `--model` work exactly like the `review` skill.
+## Arguments and scope
+
+- Scan control arguments from the start. `--base` and `--model` each consume the following value, which cannot start with `--`. A standalone `--` or the first positional argument that is not a flag value ends the control arguments. Only a standalone `--` at that boundary is a separator. Later `--` and flag-like words belong to the focus.
+- Use `--base` and `--model` from the control arguments only. Estimate the working tree when there is no control `--base`.
+- Keep supplied control flags and their values separate. Prepend any mode flag you add. Keep an existing separator once, and when you have the complete focus as a string, pass it as one argument after that separator or add a separator before it. With separately supplied focus arguments, preserve their order and boundaries. Missing, empty, or whitespace-only focus uses the companion's default.
 
 Execution mode rules:
-- Treat `--wait`/`--background` as mode flags only when they appear before the first non-flag token — matching the companion's flags-first parsing. A literal flag word inside the focus text is part of the text, not a mode request.
+- Use `--wait` and `--background` from the control arguments only. For example, `adversarial-review --wait -- --background` waits without asking, and `adversarial-review 检查 --background` follows the unspecified-mode flow with focus `检查 --background`.
 - If the arguments include the `--background` mode flag, do not ask. Run the background flow. (If both flags are given, `--background` wins — that is also how the companion resolves it.)
 - If the arguments include the `--wait` mode flag, do not ask. Run the foreground flow.
 - Otherwise, estimate the review size before asking:
@@ -35,25 +37,20 @@ Execution mode rules:
   - `Wait for results`
   - `Run in background`
 
-Argument handling:
-- Pass the user's arguments through as individual tokens, exactly as given. Never wrap them in one quoted string — the companion parses argv token by token, and a single quoted blob becomes one meaningless positional.
-- Flags are parsed flags-first: anything after the first non-flag word is focus text, so `--background` added by the background flow must go before all flags and text, never appended at the end.
-- Do not strip `--wait` or `--background`; the companion parses both. Do not weaken or rewrite the user's focus text.
-
-Foreground flow:
+Foreground flow with complete focus text in `focus`:
 
 ```bash
-node "<plugin-root>/runtime/kimi-companion.mjs" adversarial-review <arguments>
+node "<plugin-root>/runtime/kimi-companion.mjs" adversarial-review --wait -- "$focus"
 ```
 
 - Return the command stdout verbatim, exactly as-is. Do not paraphrase or add commentary.
 - Do not fix any issues mentioned in the review output.
 
 Background flow:
-- Run the same command with `--background` prepended to the arguments (the companion detaches the kimi process and returns a job id immediately):
+- Prepend `--background` if it is absent from the control arguments. For an automatic background run with literal focus `--base other --wait`, the resulting command is:
 
 ```bash
-node "<plugin-root>/runtime/kimi-companion.mjs" adversarial-review --background <arguments>
+node "<plugin-root>/runtime/kimi-companion.mjs" adversarial-review --background -- '--base other --wait'
 ```
 
 - Relay the job id, then tell the user: "Kimi adversarial review started in the background. Check the plugin’s `status` skill for progress and `result` for the findings."

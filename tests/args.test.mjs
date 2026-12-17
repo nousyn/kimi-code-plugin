@@ -66,7 +66,25 @@ test('flagsFirst still parses leading value flags', () => {
 });
 
 test('flagsFirst treats flags after the first positional as text', () => {
-  const { flags, positionals } = parseArgs(['check', 'auth', '--background'], { flagsFirst: true });
+  const { flags, positionals } = parseArgs(['check', 'auth', '--', '--background'], { flagsFirst: true });
   assert.deepEqual(flags, {});
-  assert.deepEqual(positionals, ['check', 'auth', '--background']);
+  assert.deepEqual(positionals, ['check', 'auth', '--', '--background']);
+});
+
+test('mixed parsing ends at a separator even after a positional', () => {
+  assert.deepEqual(parseArgs(['before', '--wait', '--', '--model', '--', 'after']), {
+    flags: { wait: true },
+    positionals: ['before', '--model', '--', 'after'],
+  });
+});
+
+test('flagsFirst parses leading flag values and preserves every token after the separator', () => {
+  const options = { valueFlags: ['base', 'model'], flagsFirst: true };
+  assert.deepEqual(parseArgs(['--base', 'main', '--', '', '--', '--background', ' text '], options), {
+    flags: { base: 'main' },
+    positionals: ['', '--', '--background', ' text '],
+  });
+  assert.deepEqual(parseArgs(['--wait', '--'], options), { flags: { wait: true }, positionals: [] });
+  assert.throws(() => parseArgs(['--base', '--', 'text'], options), /Flag --base requires a value/);
+  assert.throws(() => parseArgs(['--model', '--', 'text'], options), /Flag --model requires a value/);
 });

@@ -10,11 +10,39 @@ node "<plugin-root>/runtime/kimi-companion.mjs" <cmd> [args]
 
 - `setup` — verify `kimi` is installed (`kimi --version`) and healthy (`kimi doctor`).
 - `review [--base <ref>] [--background|--wait] [--model <alias>]` — read-only review of `git diff HEAD` (or `<base>...HEAD`). Empty diff exits cleanly.
-- `adversarial-review [same flags] [focus text...]` — read-only design-challenging review; trailing text is the focus.
-- `rescue [--background|--wait] [--model <alias>] [--fresh|--resume] <task...>` — write-capable task delegation. `--resume` continues the last rescue session in this repo via `kimi --session <id>`; falls back to fresh when none exists. Free text is parsed flags-first: after the first non-flag word, everything (including `--tokens`) is task text.
+- `adversarial-review [same flags] [--] [focus text...]` — read-only design-challenging review with optional focus text.
+- `rescue [--background|--wait] [--model <alias>] [--fresh|--resume] [--] <task...>` — write-capable task delegation. `--resume` continues the last rescue session in this repo via `kimi --session <id>` and starts fresh when none exists.
 - `status [jobId]` — job table (id, command, status, pid, started, duration). Reconciles dead pids.
 - `result [jobId]` — final assistant text of a finished job (default: latest finished). Prints a `kimi --session <id>` continuation hint when a session id is known.
 - `cancel [jobId]` — SIGTERM a running job (default: latest running) and mark it cancelled.
+
+## Passing focus and task text
+
+For `adversarial-review` and `rescue`, put control flags and their values first. A standalone `--` ends flag parsing. The first positional argument that is not a flag value also starts the text, so existing flags-first calls still work. After that boundary, `--` and flag-like words are part of the text.
+
+For exact text, pass a standalone `--` followed by one complete argument. A single non-whitespace argument keeps all its characters, including surrounding whitespace and trailing newlines. Multiple text arguments are joined with one space between them. Missing, empty, or whitespace-only text selects the default review focus or causes `rescue` to exit nonzero with usage before starting a job.
+
+Run these from the target project when `companion` holds the absolute script path and `focus`, `task`, and `ref` already hold their full values:
+
+```bash
+node "$companion" adversarial-review --wait -- "$focus"
+node "$companion" adversarial-review --wait --base "$ref" -- "$focus"
+node "$companion" rescue --wait -- "$task"
+```
+
+Shell command substitution such as `$(cat file)` removes trailing newlines before the script receives the value. If a file holds the text, read it directly (for example, `readFileSync(file, 'utf8')`) and pass it as a string in the child process argument array. With `companion` and `repoRoot` set to the absolute script and project paths, choose the corresponding array:
+
+```js
+import { spawnSync } from 'node:child_process';
+
+const workingTree = ['adversarial-review', '--wait', '--', focus];
+const comparison = ['adversarial-review', '--wait', '--base', ref, '--', focus];
+const delegation = ['rescue', '--wait', '--', task];
+const result = spawnSync(process.execPath, [companion, ...workingTree], {
+  cwd: repoRoot,
+  stdio: 'inherit',
+});
+```
 
 ## Execution model
 

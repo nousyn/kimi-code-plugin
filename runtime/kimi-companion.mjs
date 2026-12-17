@@ -4,8 +4,8 @@
 // Usage: node kimi-companion.mjs <cmd> [args]
 //   setup                                     check the kimi installation
 //   review [--base <ref>] [--background|--wait] [--model <alias>]
-//   adversarial-review [--base <ref>] [--background|--wait] [--model <alias>] [focus text...]
-//   rescue [--background|--wait] [--model <alias>] [--fresh|--resume] <task text...>
+//   adversarial-review [--base <ref>] [--background|--wait] [--model <alias>] [--] [focus text...]
+//   rescue [--background|--wait] [--model <alias>] [--fresh|--resume] [--] <task text...>
 //   status [jobId]
 //   result [jobId]
 //   cancel [jobId]
@@ -21,6 +21,7 @@ import * as jobs from './lib/jobs.mjs';
 import { extractFinalText, extractSessionId, parseReviewJson, renderJobsTable, renderReview } from './lib/render.mjs';
 
 const PLUGIN_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const RESCUE_USAGE = 'rescue [--background|--wait] [--model <alias>] [--fresh|--resume] [--] <task text...>';
 
 function ensureKimi() {
   const res = spawnSync('kimi', ['--version'], { encoding: 'utf8' });
@@ -44,10 +45,12 @@ function readPromptTemplate(name) {
 function buildReviewPrompt({ base, focus, adversarial }) {
   const template = readPromptTemplate(adversarial ? 'adversarial-review.md' : 'review.md');
   const schema = fs.readFileSync(path.join(PLUGIN_ROOT, 'schemas', 'review-output.schema.json'), 'utf8').trim();
-  return template
-    .replace('{{DIFF_COMMAND}}', () => (base ? `git diff ${base}...HEAD` : 'git diff HEAD'))
-    .replace('{{FOCUS}}', () => focus || '(no specific focus given — challenge everything)')
-    .replace('{{SCHEMA}}', () => schema);
+  const replacements = {
+    DIFF_COMMAND: base ? `git diff ${base}...HEAD` : 'git diff HEAD',
+    FOCUS: focus.trim() ? focus : '(no specific focus given — challenge everything)',
+    SCHEMA: schema,
+  };
+  return template.replace(/\{\{(DIFF_COMMAND|FOCUS|SCHEMA)\}\}/g, (_, key) => replacements[key]);
 }
 
 // Shared runner for review / adversarial-review / rescue.
@@ -159,7 +162,7 @@ async function cmdReview(argv, adversarial) {
     return 0;
   }
   const label = adversarial ? 'adversarial-review' : 'review';
-  const focus = adversarial ? positionals.join(' ').trim() : '';
+  const focus = adversarial ? positionals.join(' ') : '';
   const prompt = buildReviewPrompt({ base: flags.base ?? null, focus, adversarial });
   return runJob(repoRoot, {
     cmd: label,
@@ -172,9 +175,9 @@ async function cmdReview(argv, adversarial) {
 
 async function cmdRescue(argv) {
   const { flags, positionals } = parseArgs(argv, { valueFlags: ['model'], flagsFirst: true });
-  const task = positionals.join(' ').trim();
-  if (!task) {
-    console.error('Usage: rescue [--background|--wait] [--model <alias>] [--fresh|--resume] <task text...>');
+  const task = positionals.join(' ');
+  if (!task.trim()) {
+    console.error(`Usage: ${RESCUE_USAGE}`);
     return 1;
   }
   const repoRoot = git.getRepoRoot();
@@ -317,6 +320,10 @@ Commands:
 
 Flags: --background | --wait (foreground, default), --model <alias>, --base <ref>,
        --fresh | --resume (rescue only)
+
+Free text (put flags before the optional -- separator):
+  adversarial-review [flags] [--] [focus text...]
+  ${RESCUE_USAGE}
 `;
 
 async function main() {

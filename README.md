@@ -101,6 +101,10 @@ Codex 使用同名的 `setup`、`review`、`adversarial-review`、`rescue`、`st
 
 主会话遇到受阻修复、需要独立诊断或实质性实现协助时，也可以直接选用 rescue：短而明确的任务前台等待，复杂或长时任务后台执行并收取结果。简单查询和只读分析不主动委派。若明确要求“用 rescue 只读分析，不要修改文件”，主会话说明它无法保证只读后停止；用户明确解除限制并授权写入后才可启动。
 
+### 保留焦点和任务原文
+
+直接调用 companion 时，先传控制参数，再传独立的 `--` 和一个完整的正文参数。单参数保留首尾空白和换行，多参数之间会插入一个空格。缺失、空字符串或纯空白正文会使用默认审查焦点，或让 `rescue` 提示用法并退出。Shell 命令替换（如 `$(cat file)`）会丢掉末尾换行。工作区、指定 base 和委派的传参示例见 [运行说明](runtime/README.md#passing-focus-and-task-text)。
+
 ### 指定模型
 
 `--model <别名>` 对 `review`、`adversarial-review`、`rescue` 均可用：

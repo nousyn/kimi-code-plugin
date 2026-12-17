@@ -4,7 +4,8 @@
 //   -> { flags: { base: 'main', background: true }, positionals: ['fix', 'this'] }
 //
 // Flags listed in valueFlags consume the next token as their value; every other
-// --flag is boolean. Anything not starting with '--' is a positional.
+// --flag is boolean. Anything not starting with '--' is a positional. While
+// parsing flags, a standalone '--' ends flag parsing and is consumed.
 //
 // With flagsFirst: true, parsing switches to positional-only mode at the first
 // non-flag token — free-text commands (rescue, adversarial-review) use this so
@@ -16,6 +17,7 @@ export function parseArgs(argv, { valueFlags = [], flagsFirst = false } = {}) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg.startsWith('--') && !(flagsFirst && positionals.length > 0)) {
+      if (arg === '--') return { flags, positionals: positionals.concat(argv.slice(i + 1)) };
       const name = arg.slice(2);
       if (valueFlags.includes(name)) {
         const value = argv[i + 1];
